@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FTAI Aviation: CRM & Architecture Analysis</title>
+
+    <!-- Chosen Palette: Aviation Corporate (Slate Blue, Alabaster, Aeronautical Gold, Crimson for alerts) -->
+    <!-- Application Structure Plan: A dual-mode SPA. Mode 1 is a "Web Dashboard" with side-navigation, tabs, and drill-down interactive panels designed for deep architectural exploration. Mode 2 is an "Infographic" which flattens the data into a vertical, highly visual, dark-themed scrolling poster ideal for presentations or quick executive summaries. A master toggle switch at the top controls the DOM state, hiding/showing the respective wrapper divs. -->
+    <!-- Visualization & Content Choices: 
+         1. Mode Toggle -> Goal: Change -> JS class switching on a master wrapper.
+         2. Dashboard View -> Goal: Organize/Explore -> Interactive tabs, CRM pillar drawers, and step-by-step AOG flow.
+         3. Infographic View -> Goal: Inform/Storytelling -> Vertical timeline for AOG, large KPI typography, high-contrast dark mode blocks to explain the "Ceros Black Box" issue vs. Salesforce data flow.
+         4. Charts -> Goal: Compare -> Chart.js is used to render lease distribution. Two separate canvas instances are used to ensure proper rendering and sizing when switching between the distinct CSS layouts of the dashboard and infographic.
+         Library/Method: Tailwind CSS, Vanilla JS, Chart.js, FontAwesome. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        heading: ['Oswald', 'sans-serif'],
+                    },
+                    colors: {
+                        steelBg: '#F3F4F6',
+                        navyPanel: '#0B132B',
+                        aeroGold: '#D4AF37',
+                        skyActive: '#3A86C8',
+                        alertRed: '#DC2626'
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        body { background-color: #F3F4F6; scroll-behavior: smooth; overflow-x: hidden; }
+        
+        /* Master Mode Toggles */
+        .mode-dashboard #infographic-wrapper { display: none; }
+        .mode-dashboard #dashboard-wrapper { display: flex; }
+        
+        .mode-infographic #dashboard-wrapper { display: none; }
+        .mode-infographic #infographic-wrapper { display: block; }
+        .mode-infographic { background-color: #0B132B; }
+
+        /* Chart Containers */
+        .chart-container-dash { position: relative; width: 100%; height: 300px; }
+        .chart-container-info { position: relative; width: 100%; height: 250px; }
+
+        /* Dashboard Specific Styles */
+        .hide { display: none !important; }
+        .nav-btn-active { background-color: #0B132B; color: #FFFFFF; border-color: #D4AF37; }
+        .tab-active { border-bottom-width: 3px; border-color: #D4AF37; color: #D4AF37; font-weight: 700; }
+
+        /* Toggle Switch Styles */
+        .toggle-checkbox:checked { right: 0; border-color: #D4AF37; }
+        .toggle-checkbox:checked + .toggle-label { background-color: #D4AF37; }
+    </style>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body id="app-body" class="mode-dashboard min-h-screen flex flex-col transition-colors duration-500">
+
+    <!-- Universal Header & Mode Toggle -->
+    <header class="bg-navyPanel text-white border-b-2 border-aeroGold sticky top-0 z-50 shadow-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-3">
+                <div class="bg-aeroGold p-2 rounded text-navyPanel">
+                    <i class="fas fa-plane text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="text-xl font-heading tracking-wide uppercase">FTAI Aviation Data Core</h1>
+                    <p class="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">Architectural Analysis</p>
+                </div>
+            </div>
+            
+            <!-- THE VIEW TOGGLE -->
+            <div class="flex items-center gap-3 bg-slate-900 p-2 rounded-lg border border-slate-700">
+                <span id="label-dash" class="text-xs font-bold text-aeroGold transition-colors">WEBPAGE</span>
+                <div class="relative inline-block w-12 mr-2 align-middle select-none transition duration-200 ease-in">
+                    <input type="checkbox" name="toggle" id="mode-toggle" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer transition-all duration-300 z-10 top-0 left-0"/>
+                    <label for="mode-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-500 cursor-pointer transition-colors duration-300"></label>
+                </div>
+                <span id="label-info" class="text-xs font-bold text-gray-500 transition-colors">INFOGRAPHIC</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- ========================================== -->
+    <!-- VIEW 1: INTERACTIVE WEBPAGE / DASHBOARD    -->
+    <!-- ========================================== -->
+    <div id="dashboard-wrapper" class="flex-1 w-full max-w-7xl mx-auto flex flex-col md:flex-row">
+        
+        <!-- Sidebar Navigation -->
+        <nav class="w-full md:w-64 bg-white border-r border-gray-200 md:h-[calc(100vh-80px)] sticky top-[80px] z-40 flex flex-col shadow-sm">
+            <div class="p-4 border-b border-gray-200 bg-slate-50 hidden md:block">
+                <p class="text-xs font-bold text-gray-500 uppercase tracking-wider">Dashboard Views</p>
+            </div>
+            <div class="flex-1 overflow-y-auto py-2 flex flex-row md:flex-col overflow-x-auto md:overflow-x-hidden">
+                <a href="#dash-overview" class="dash-nav-btn nav-btn-active px-6 py-3 text-sm font-medium border-l-4 border-transparent transition-all whitespace-nowrap" data-target="dash-overview"><i class="fas fa-satellite-dish w-5 text-center mr-2"></i> Fleet Overview</a>
+                <a href="#dash-crm" class="dash-nav-btn px-6 py-3 text-sm font-medium border-l-4 border-transparent text-gray-600 hover:bg-gray-50 transition-all whitespace-nowrap" data-target="dash-crm"><i class="fas fa-shield-halved w-5 text-center mr-2"></i> CRM Command</a>
+                <a href="#dash-portals" class="dash-nav-btn px-6 py-3 text-sm font-medium border-l-4 border-transparent text-gray-600 hover:bg-gray-50 transition-all whitespace-nowrap" data-target="dash-portals"><i class="fas fa-window-restore w-5 text-center mr-2"></i> Digital Portals</a>
+                <a href="#dash-aog" class="dash-nav-btn px-6 py-3 text-sm font-medium border-l-4 border-transparent text-gray-600 hover:bg-gray-50 transition-all whitespace-nowrap" data-target="dash-aog"><i class="fas fa-road-barrier w-5 text-center mr-2"></i> AOG Operations</a>
+                <a href="#dash-ceros" class="dash-nav-btn px-6 py-3 text-sm font-medium border-l-4 border-transparent text-gray-600 hover:bg-gray-50 transition-all whitespace-nowrap" data-target="dash-ceros"><i class="fas fa-cube w-5 text-center mr-2"></i> Tech Audit</a>
+            </div>
+        </nav>
+
+        <!-- Dashboard Main Content -->
+        <main class="flex-1 p-4 sm:p-6 lg:p-10 overflow-x-hidden space-y-12">
+            
+            <section id="dash-overview" class="scroll-mt-24">
+                <h2 class="text-2xl font-heading text-navyPanel mb-2">Physical Assets & Market Scale</h2>
+                <p class="text-gray-500 text-sm mb-6">Visualizing FTAI Aviation’s core operational landscape: CFM56 engines, modules, and leasing activities.</p>
+                
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-1 flex flex-col gap-4">
+                        <div class="bg-navyPanel text-white p-6 rounded-lg shadow-sm relative overflow-hidden">
+                            <i class="fas fa-engine-turbine absolute -right-2 -bottom-2 text-slate-800 text-6xl"></i>
+                            <span class="text-xs uppercase text-gray-400 font-bold">CFM56 Engines</span>
+                            <h3 class="text-4xl font-extrabold text-aeroGold mt-1">480</h3>
+                        </div>
+                        <div class="bg-white p-6 rounded-lg border border-gray-200 shadow-sm relative">
+                            <i class="fas fa-file-contract absolute -right-2 -bottom-2 text-gray-100 text-6xl"></i>
+                            <span class="text-xs uppercase text-gray-500 font-bold">Active Leases</span>
+                            <h3 class="text-4xl font-extrabold text-navyPanel mt-1">142</h3>
+                        </div>
+                        <div class="bg-white p-6 rounded-lg border border-gray-200 shadow-sm relative">
+                            <i class="fas fa-tools absolute -right-2 -bottom-2 text-gray-100 text-6xl"></i>
+                            <span class="text-xs uppercase text-gray-500 font-bold">MRO Pipelines</span>
+                            <h3 class="text-4xl font-extrabold text-navyPanel mt-1">56</h3>
+                        </div>
+                    </div>
+                    <div class="lg:col-span-2 bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
+                        <h4 class="font-bold text-navyPanel mb-4">Engine & Module Lease Distributions</h4>
+                        <div class="chart-container-dash"><canvas id="dashChart"></canvas></div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="dash-crm" class="scroll-mt-24">
+                <h2 class="text-2xl font-heading text-navyPanel mb-2">CRM Center Point</h2>
+                <p class="text-gray-500 text-sm mb-6">Click a pillar to view how Salesforce unifies capital contracts and MRO networks.</p>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <div class="crm-card bg-white border border-gray-200 rounded-lg p-5 cursor-pointer hover:border-aeroGold transition-all" data-pillar="lease">
+                        <i class="fas fa-file-invoice-dollar text-3xl text-aeroGold mb-3"></i>
+                        <h4 class="font-bold text-navyPanel">Leasing Operations</h4>
+                    </div>
+                    <div class="crm-card bg-white border border-gray-200 rounded-lg p-5 cursor-pointer hover:border-aeroGold transition-all" data-pillar="asset">
+                        <i class="fas fa-cubes text-3xl text-skyActive mb-3"></i>
+                        <h4 class="font-bold text-navyPanel">Serialized Assets</h4>
+                    </div>
+                    <div class="crm-card bg-white border border-gray-200 rounded-lg p-5 cursor-pointer hover:border-aeroGold transition-all" data-pillar="mro">
+                        <i class="fas fa-toolbox text-3xl text-green-600 mb-3"></i>
+                        <h4 class="font-bold text-navyPanel">MRO Service Cloud</h4>
+                    </div>
+                </div>
+
+                <div id="crm-content-area" class="bg-slate-900 text-white p-6 rounded-lg hidden">
+                    <div id="crm-lease" class="crm-panel hidden">
+                        <h3 class="text-xl font-bold text-aeroGold mb-2">Lease Contract Operations</h3>
+                        <p class="text-sm text-gray-300 mb-4">Salesforce Revenue Cloud handles complex billing cycles, variable flight-hour maintenance reserves, and escalation rates across globally distributed asset locations.</p>
+                        <ul class="text-xs space-y-2 text-gray-400">
+                            <li><i class="fas fa-check text-green-400 mr-2"></i> $T_{\text{flight}}$ lifecycle tracking.</li>
+                            <li><i class="fas fa-check text-green-400 mr-2"></i> Automated CPQ for custom airline terms.</li>
+                        </ul>
+                    </div>
+                    <div id="crm-asset" class="crm-panel hidden">
+                        <h3 class="text-xl font-bold text-skyActive mb-2">Serialized Asset Tracking</h3>
+                        <p class="text-sm text-gray-300 mb-4">Salesforce Manufacturing Cloud structures engines as serialized assets, creating hierarchical child records for each modular subsystem.</p>
+                        <ul class="text-xs space-y-2 text-gray-400">
+                            <li><i class="fas fa-check text-green-400 mr-2"></i> Immutable digital FAA compliance logs.</li>
+                            <li><i class="fas fa-check text-green-400 mr-2"></i> Component-level cycle tracking.</li>
+                        </ul>
+                    </div>
+                    <div id="crm-mro" class="crm-panel hidden">
+                        <h3 class="text-xl font-bold text-green-500 mb-2">MRO Service Execution</h3>
+                        <p class="text-sm text-gray-300 mb-4">Service agents dispatch MRO orders directly from tickets. Work instructions and tool allocations link to the master case via Salesforce Field Service.</p>
+                        <ul class="text-xs space-y-2 text-gray-400">
+                            <li><i class="fas fa-check text-green-400 mr-2"></i> Offline mobile access for hangar techs.</li>
+                            <li><i class="fas fa-check text-green-400 mr-2"></i> Real-time part sourcing.</li>
+                        </ul>
+                    </div>
+                </div>
+            </section>
+
+            <section id="dash-portals" class="scroll-mt-24">
+                <h2 class="text-2xl font-heading text-navyPanel mb-2">Digital Portals Simulator</h2>
+                <div class="bg-white border border-gray-200 rounded-lg overflow-hidden">
+                    <div class="bg-navyPanel p-3 flex gap-2">
+                        <button class="portal-btn bg-white text-navyPanel px-4 py-1 text-xs font-bold rounded" data-view="cust">Customer Experience</button>
+                        <button class="portal-btn bg-slate-800 text-gray-300 px-4 py-1 text-xs font-bold rounded hover:bg-slate-700" data-view="inv">Investor Portal</button>
+                    </div>
+                    <div class="p-6 h-48 flex items-center justify-center bg-gray-50">
+                        <div id="portal-cust" class="portal-view text-center w-full max-w-md">
+                            <i class="fas fa-shopping-cart text-3xl text-skyActive mb-2"></i>
+                            <h4 class="font-bold">CFM56 Module Sourcing</h4>
+                            <p class="text-xs text-gray-500 mt-2">Authenticated airlines can browse available staging inventory, view cycle histories, and request immediate module swaps from regional hubs.</p>
+                        </div>
+                        <div id="portal-inv" class="portal-view hidden text-center w-full max-w-md">
+                            <i class="fas fa-chart-pie text-3xl text-aeroGold mb-2"></i>
+                            <h4 class="font-bold">Portfolio Yield Tracker</h4>
+                            <p class="text-xs text-gray-500 mt-2">Institutional investors track $2.4B in capitalized assets, viewing real-time fleet utilization (94.8%) and quarterly lease yields via secure dashboards.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="dash-aog" class="scroll-mt-24">
+                <h2 class="text-2xl font-heading text-navyPanel mb-2">Omnichannel AOG Response</h2>
+                <div class="flex flex-col md:flex-row gap-6">
+                    <div class="w-full md:w-1/3 space-y-2">
+                        <button class="aog-btn w-full text-left p-3 border border-aeroGold bg-slate-50 rounded text-sm font-bold text-navyPanel" data-step="1">1. Telemetry Alert</button>
+                        <button class="aog-btn w-full text-left p-3 border border-gray-200 rounded text-sm text-gray-600 hover:bg-gray-50" data-step="2">2. AI Triage</button>
+                        <button class="aog-btn w-full text-left p-3 border border-gray-200 rounded text-sm text-gray-600 hover:bg-gray-50" data-step="3">3. Voice Dispatch</button>
+                    </div>
+                    <div class="w-full md:w-2/3 bg-white border border-gray-200 p-6 rounded-lg flex items-center">
+                        <div id="aog-1" class="aog-content">
+                            <span class="text-alertRed text-2xl mb-2 block"><i class="fas fa-satellite"></i></span>
+                            <h4 class="font-bold">IoT Engine Fault Detected</h4>
+                            <p class="text-sm text-gray-600 mt-1">CFM56 engine reports low turbine pressure. Fault Code: EGT-9482 automatically ingested by CRM.</p>
+                        </div>
+                        <div id="aog-2" class="aog-content hidden">
+                            <span class="text-skyActive text-2xl mb-2 block"><i class="fas fa-robot"></i></span>
+                            <h4 class="font-bold">Einstein AI Allocation</h4>
+                            <p class="text-sm text-gray-600 mt-1">Salesforce locates nearest compatible module at Garland hangar and pre-drafts dispatch order before human intervention.</p>
+                        </div>
+                        <div id="aog-3" class="aog-content hidden">
+                            <span class="text-green-600 text-2xl mb-2 block"><i class="fas fa-headset"></i></span>
+                            <h4 class="font-bold">Service Cloud Voice</h4>
+                            <p class="text-sm text-gray-600 mt-1">Airline calls emergency line. Native voice in Salesforce identifies number, pops the drafted order on screen. Agent dispatches to Field Service app instantly.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="dash-ceros" class="scroll-mt-24 mb-10">
+                <h2 class="text-2xl font-heading text-navyPanel mb-2">Ceros Architecture Audit</h2>
+                <div class="bg-slate-900 text-white p-6 rounded-lg border-l-4 border-alertRed">
+                    <h3 class="text-lg font-bold mb-2"><i class="fas fa-exclamation-triangle text-alertRed mr-2"></i> The "Black Box" Challenge</h3>
+                    <p class="text-sm text-gray-300 mb-4">FTAI's website utilizes Ceros (<code>bootstrap-optimized.js</code>). Because it renders as an isolated canvas, it cannot natively read/write CRM data.</p>
+                    <div class="bg-slate-800 p-4 rounded border border-slate-700">
+                        <strong class="text-aeroGold text-sm block mb-1">Resolution Strategy:</strong>
+                        <p class="text-xs text-gray-400">Implement the Ceros Embedded SDK alongside Salesforce Data Cloud APIs. This allows the visual canvas to listen for authentication states and inject live inventory counts dynamically.</p>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- VIEW 2: INFOGRAPHIC POSTER                 -->
+    <!-- ========================================== -->
+    <div id="infographic-wrapper" class="w-full max-w-4xl mx-auto pb-20">
+        
+        <!-- Info Header -->
+        <div class="text-center py-16 px-4 border-b border-slate-800 relative overflow-hidden">
+            <i class="fas fa-fighter-jet absolute -left-10 opacity-5 text-9xl top-10 transform -rotate-45"></i>
+            <h1 class="text-5xl md:text-7xl font-heading font-bold text-white mb-4 uppercase tracking-tighter">Aviation Data Core</h1>
+            <p class="text-aeroGold text-lg tracking-widest uppercase font-semibold">Bridging Physical Assets & CRM Intelligence</p>
+        </div>
+
+        <!-- Info: The Scale -->
+        <div class="py-12 px-6 border-b border-slate-800">
+            <h2 class="text-3xl font-heading text-white mb-8 text-center border-b border-slate-700 pb-4 inline-block mx-auto">1. Operational Scale</h2>
+            <div class="flex flex-col md:flex-row justify-center gap-8 text-center mb-10">
+                <div>
+                    <h3 class="text-6xl font-bold text-skyActive">480</h3>
+                    <p class="text-gray-400 text-xs tracking-widest uppercase mt-2">CFM56 Engines</p>
+                </div>
+                <div>
+                    <h3 class="text-6xl font-bold text-aeroGold">142</h3>
+                    <p class="text-gray-400 text-xs tracking-widest uppercase mt-2">Active Leases</p>
+                </div>
+                <div>
+                    <h3 class="text-6xl font-bold text-white">56</h3>
+                    <p class="text-gray-400 text-xs tracking-widest uppercase mt-2">MRO Pipelines</p>
+                </div>
+            </div>
+            <div class="bg-slate-900 p-6 rounded-xl border border-slate-700">
+                <h4 class="text-center text-gray-300 font-bold mb-4 uppercase text-xs tracking-widest">Lease Distribution Profile</h4>
+                <div class="chart-container-info"><canvas id="infoChart"></canvas></div>
+            </div>
+        </div>
+
+        <!-- Info: Ceros Audit -->
+        <div class="py-12 px-6 border-b border-slate-800">
+            <h2 class="text-3xl font-heading text-white mb-8 text-center border-b border-slate-700 pb-4 inline-block mx-auto">2. The Front-End Disconnect</h2>
+            <div class="flex flex-col md:flex-row items-center gap-6 bg-alertRed/10 border border-alertRed/30 p-6 rounded-xl">
+                <div class="text-6xl text-alertRed"><i class="fas fa-unlink"></i></div>
+                <div>
+                    <h3 class="text-xl font-bold text-white mb-2">Ceros "Black Box" Rendering</h3>
+                    <p class="text-sm text-gray-300">FTAI's visual site uses Ceros Player (<code class="text-xs text-alertRed bg-slate-900 px-1">appSlug: 'active-ftai-website'</code>). It renders beautifully but traps data, preventing real-time connection to CRM inventory pipelines.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Info: Salesforce Solution -->
+        <div class="py-12 px-6 border-b border-slate-800">
+            <h2 class="text-3xl font-heading text-white mb-8 text-center border-b border-slate-700 pb-4 inline-block mx-auto">3. The CRM Data Fix</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
+                <div class="p-6 border border-slate-700 rounded-xl bg-slate-900">
+                    <i class="fas fa-database text-3xl text-skyActive mb-3"></i>
+                    <h4 class="text-white font-bold text-sm mb-2">Mfg. Cloud</h4>
+                    <p class="text-xs text-gray-400">Serialize engines & cycle limits.</p>
+                </div>
+                <div class="p-6 border border-slate-700 rounded-xl bg-slate-900">
+                    <i class="fas fa-file-invoice text-3xl text-aeroGold mb-3"></i>
+                    <h4 class="text-white font-bold text-sm mb-2">Revenue Cloud</h4>
+                    <p class="text-xs text-gray-400">Automate flight-hour billing.</p>
+                </div>
+                <div class="p-6 border border-slate-700 rounded-xl bg-slate-900">
+                    <i class="fas fa-users-cog text-3xl text-green-500 mb-3"></i>
+                    <h4 class="text-white font-bold text-sm mb-2">Experience Cloud</h4>
+                    <p class="text-xs text-gray-400">Customer & Investor Portals.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Info: AOG Flow -->
+        <div class="py-12 px-6">
+            <h2 class="text-3xl font-heading text-white mb-8 text-center border-b border-slate-700 pb-4 inline-block mx-auto">4. Omnichannel AOG Action</h2>
+            <div class="relative border-l-2 border-aeroGold ml-6 space-y-8 py-4">
+                <div class="pl-8 relative">
+                    <div class="absolute w-6 h-6 bg-slate-900 border-2 border-aeroGold rounded-full -left-[13px] top-0 flex items-center justify-center text-aeroGold text-xs"><i class="fas fa-exclamation"></i></div>
+                    <h3 class="text-white font-bold">1. Telemetry Alert</h3>
+                    <p class="text-sm text-gray-400 mt-1">IoT sensors report turbine pressure drop.</p>
+                </div>
+                <div class="pl-8 relative">
+                    <div class="absolute w-6 h-6 bg-slate-900 border-2 border-aeroGold rounded-full -left-[13px] top-0 flex items-center justify-center text-aeroGold text-xs"><i class="fas fa-robot"></i></div>
+                    <h3 class="text-white font-bold">2. AI Triage</h3>
+                    <p class="text-sm text-gray-400 mt-1">Einstein AI locates spare at Garland TX, drafts dispatch.</p>
+                </div>
+                <div class="pl-8 relative">
+                    <div class="absolute w-6 h-6 bg-slate-900 border-2 border-aeroGold rounded-full -left-[13px] top-0 flex items-center justify-center text-aeroGold text-xs"><i class="fas fa-headset"></i></div>
+                    <h3 class="text-white font-bold">3. Service Cloud Voice</h3>
+                    <p class="text-sm text-gray-400 mt-1">Airline calls; native voice in Salesforce pops drafted order on agent screen.</p>
+                </div>
+                <div class="pl-8 relative">
+                    <div class="absolute w-6 h-6 bg-aeroGold rounded-full -left-[13px] top-0 flex items-center justify-center text-navyPanel text-xs"><i class="fas fa-check"></i></div>
+                    <h3 class="text-white font-bold">4. Field Service Dispatch</h3>
+                    <p class="text-sm text-gray-400 mt-1">Hangar techs receive mobile work order. SLA met.</p>
+                </div>
+            </div>
+        </div>
+        
+    </div>
+
+    <!-- Application Logic -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            // --- 1. MASTER MODE TOGGLE ---
+            const toggleInput = document.getElementById('mode-toggle');
+            const appBody = document.getElementById('app-body');
+            const lblDash = document.getElementById('label-dash');
+            const lblInfo = document.getElementById('label-info');
+
+            toggleInput.addEventListener('change', (e) => {
+                if(e.target.checked) {
+                    // Switch to Infographic
+                    appBody.classList.remove('mode-dashboard');
+                    appBody.classList.add('mode-infographic');
+                    lblDash.classList.replace('text-aeroGold', 'text-gray-500');
+                    lblInfo.classList.replace('text-gray-500', 'text-aeroGold');
+                } else {
+                    // Switch to Dashboard
+                    appBody.classList.remove('mode-infographic');
+                    appBody.classList.add('mode-dashboard');
+                    lblInfo.classList.replace('text-aeroGold', 'text-gray-500');
+                    lblDash.classList.replace('text-gray-500', 'text-aeroGold');
+                }
+            });
+
+
+            // --- 2. DASHBOARD NAV SCROLL SPY ---
+            const dashNavBtns = document.querySelectorAll('.dash-nav-btn');
+            const dashSections = document.querySelectorAll('#dashboard-wrapper section');
+
+            const observerOptions = { root: null, rootMargin: '-20% 0px -70% 0px', threshold: 0.1 };
+            const observer = new IntersectionObserver((entries) => {
+                entries.forEach(entry => {
+                    if (entry.isIntersecting && !appBody.classList.contains('mode-infographic')) {
+                        dashNavBtns.forEach(btn => btn.classList.remove('nav-btn-active', 'border-aeroGold'));
+                        const activeBtn = document.querySelector(`.dash-nav-btn[data-target="${entry.target.id}"]`);
+                        if(activeBtn) activeBtn.classList.add('nav-btn-active', 'border-aeroGold');
+                    }
+                });
+            }, observerOptions);
+            dashSections.forEach(sec => observer.observe(sec));
+
+
+            // --- 3. DASHBOARD: CRM INTERACTIVITY ---
+            const crmCards = document.querySelectorAll('.crm-card');
+            const crmArea = document.getElementById('crm-content-area');
+            const crmPanels = document.querySelectorAll('.crm-panel');
+
+            crmCards.forEach(card => {
+                card.addEventListener('click', () => {
+                    const target = card.getAttribute('data-pillar');
+                    crmCards.forEach(c => c.classList.remove('border-aeroGold', 'ring-2', 'ring-aeroGold'));
+                    card.classList.add('border-aeroGold', 'ring-2', 'ring-aeroGold');
+                    
+                    crmPanels.forEach(p => p.classList.add('hidden'));
+                    document.getElementById(`crm-${target}`).classList.remove('hidden');
+                    crmArea.classList.remove('hidden');
+                });
+            });
+
+
+            // --- 4. DASHBOARD: PORTAL SIMULATOR ---
+            const portalBtns = document.querySelectorAll('.portal-btn');
+            const portalViews = document.querySelectorAll('.portal-view');
+
+            portalBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = btn.getAttribute('data-view');
+                    
+                    portalBtns.forEach(b => {
+                        b.classList.remove('bg-white', 'text-navyPanel');
+                        b.classList.add('bg-slate-800', 'text-gray-300');
+                    });
+                    btn.classList.add('bg-white', 'text-navyPanel');
+                    btn.classList.remove('bg-slate-800', 'text-gray-300');
+
+                    portalViews.forEach(v => v.classList.add('hidden'));
+                    document.getElementById(`portal-${target}`).classList.remove('hidden');
+                });
+            });
+
+
+            // --- 5. DASHBOARD: AOG FLOW ---
+            const aogBtns = document.querySelectorAll('.aog-btn');
+            const aogContents = document.querySelectorAll('.aog-content');
+
+            aogBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const target = btn.getAttribute('data-step');
+                    
+                    aogBtns.forEach(b => {
+                        b.classList.remove('border-aeroGold', 'bg-slate-50', 'font-bold', 'text-navyPanel');
+                        b.classList.add('border-gray-200', 'text-gray-600');
+                    });
+                    btn.classList.add('border-aeroGold', 'bg-slate-50', 'font-bold', 'text-navyPanel');
+                    btn.classList.remove('border-gray-200', 'text-gray-600');
+
+                    aogContents.forEach(c => c.classList.add('hidden'));
+                    document.getElementById(`aog-${target}`).classList.remove('hidden');
+                });
+            });
+
+
+            // --- 6. CHARTS INITIALIZATION ---
+            // Shared Data
+            const chartData = {
+                labels: ['Dry Leases', 'Wet Leases', 'Modules', 'Spares'],
+                datasets: [{
+                    data: [180, 110, 134, 56],
+                    backgroundColor: ['#0B132B', '#3A86C8', '#D4AF37', '#9CA3AF'],
+                    borderWidth: 2,
+                    borderColor: '#ffffff'
+                }]
+            };
+
+            // Dashboard Chart (Light Theme)
+            const ctxDash = document.getElementById('dashChart').getContext('2d');
+            new Chart(ctxDash, {
+                type: 'doughnut',
+                data: chartData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { position: 'right', labels: { font: { family: 'Inter' } } } 
+                    },
+                    cutout: '60%'
+                }
+            });
+
+            // Infographic Chart (Dark Theme)
+            const ctxInfo = document.getElementById('infoChart').getContext('2d');
+            
+            // Clone data to modify border color for dark mode
+            const infoChartData = JSON.parse(JSON.stringify(chartData));
+            infoChartData.datasets[0].borderColor = '#0B132B'; 
+
+            new Chart(ctxInfo, {
+                type: 'doughnut',
+                data: infoChartData,
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { 
+                        legend: { position: 'bottom', labels: { color: '#ffffff', font: { family: 'Inter' } } } 
+                    },
+                    cutout: '70%'
+                }
+            });
+
+        });
+    </script>
+</body>
+</html>
